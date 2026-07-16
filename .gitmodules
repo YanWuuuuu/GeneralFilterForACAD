@@ -1,0 +1,3 @@
+[submodule "src/AcadEventManager"]
+	path = src/AcadEventManager
+	url = https://github.com/YanWuuuuu/AcadEventManager.git

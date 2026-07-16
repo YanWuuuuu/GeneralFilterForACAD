@@ -1,186 +1,9 @@
 ﻿using Autodesk.AutoCAD.DatabaseServices;
-using GeneralFilterForACAD.src;
-using System.Windows.Markup;
-using System.Windows.Media.Animation;
 
 [assembly: CommandClass(typeof(Command))]
 
 namespace GeneralFilterForACAD.src
 {
-    /// <summary>
-    /// 单个文档的状态实例。由 DocumentStateManager 统一创建和管理。
-    /// 每个文档对应唯一实例（Multiton），通过文档查找实例来判断是否已订阅。
-    /// </summary>
-    public class DocumentState
-    {
-        private readonly Document _document;
-        private bool _isSubscribed;
-
-        /// <summary>缓存的预选集，由 CommandWillStart 事件捕获</summary>
-        private ObjectId[]? _cachedSelection = null;
-
-        internal DocumentState(Document doc)
-        {
-            _document = doc ?? throw new ArgumentNullException(nameof(doc));
-        }
-
-        /// <summary>关联的文档</summary>
-        public Document Document => _document;
-
-        /// <summary>文档文件名</summary>
-        public string? DocumentName => _document.Database.Filename;
-
-        /// <summary>
-        /// 订阅状态。set 会根据期望与实际同步（订阅/取消订阅），内置防重复。
-        /// </summary>
-        public bool IsSubscribed
-        {
-            get => _isSubscribed;
-            set
-            {
-                if (_isSubscribed == value) return;
-
-                if (value)
-                {
-                    _document.CommandWillStart -= OnCommandWillStart;
-                    _document.CommandWillStart += OnCommandWillStart;
-                    _isSubscribed = true;
-                }
-                else
-                {
-                    _document.CommandWillStart -= OnCommandWillStart;
-                    _isSubscribed = false;
-                }
-            }
-        }
-
-        /// <summary>缓存的预选集</summary>
-        public ObjectId[]? CachedSelection
-        {
-            get => _cachedSelection;
-            set => _cachedSelection = value;
-        }
-
-        /// <summary>清除预选缓存</summary>
-        public void ClearCache()
-        {
-            _cachedSelection = null;
-        }
-
-        /// <summary>
-        /// CommandWillStart 事件处理器：在本插件命令启动时捕获当前预选集。
-        /// </summary>
-        private void OnCommandWillStart(object sender, CommandEventArgs e)
-        {
-            try
-            {
-                if (DocumentStateManager.CommandNames.Contains(e.GlobalCommandName))
-                {
-                    using DBTrans trans = new();
-                    var implied = trans.Editor.SelectImplied();
-                    if (implied.Status == PromptStatus.OK && implied.Value != null)
-                    {
-                        _cachedSelection = implied.Value.GetObjectIds();
-                    }
-                    else
-                    {
-                        _cachedSelection = new ObjectId[0];
-                    }
-                }
-            }
-            catch { }
-        }
-    }
-
-    /// <summary>
-    /// DocumentState 的 Multiton 管理器。
-    /// 维护 Document → DocumentState 映射，确保每个文档只有一个状态实例，
-    /// 切换文档时通过查表判断是否已订阅，避免重复挂载事件。
-    /// </summary>
-    public static class DocumentStateManager
-    {
-        // ---- Multiton 注册表：Document → 唯一实例 ----
-        private static readonly Dictionary<Document, DocumentState> _instances = new();
-
-        /// <summary>所有实例共用的命令名集合（反射扫描 [CommandMethod]，新增命令自动感知）</summary>
-        private static HashSet<string>? _commandNames;
-        internal static HashSet<string> CommandNames
-        {
-            get
-            {
-                if (_commandNames is null)
-                {
-                    _commandNames = new HashSet<string>(
-                        typeof(Command).GetMethods(BindingFlags.Public | BindingFlags.Static)
-                            .SelectMany(m => m.GetCustomAttributes(typeof(CommandMethodAttribute), false)
-                                .Cast<CommandMethodAttribute>())
-                            .Select(attr => attr.GlobalName ?? attr.GroupName)
-                            .Where(name => !string.IsNullOrEmpty(name)),
-                        StringComparer.OrdinalIgnoreCase);
-                }
-                return _commandNames;
-            }
-        }
-
-        /// <summary>
-        /// 获取或创建指定文档的 DocumentState（Multiton 核心）。
-        /// 文档尚无实例则新建注册；已存在则直接返回，保证唯一性。
-        /// </summary>
-        public static DocumentState GetOrCreate(Document doc)
-        {
-            if (!_instances.TryGetValue(doc, out var state))
-            {
-                state = new DocumentState(doc);
-                _instances[doc] = state;
-            }
-            return state;
-        }
-
-        /// <summary>
-        /// 移除文档对应实例（文档销毁时调用），自动取消订阅。
-        /// </summary>
-        public static bool Remove(Document doc)
-        {
-            if (_instances.TryGetValue(doc, out var state))
-            {
-                state.IsSubscribed = false;
-                return _instances.Remove(doc);
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// 按文件名查找并移除（文档已销毁时 Document 对象不可用）。
-        /// </summary>
-        public static bool RemoveByFileName(string fileName)
-        {
-            if (string.IsNullOrEmpty(fileName)) return false;
-
-            Document? target = null;
-            foreach (var kv in _instances)
-            {
-                if (string.Equals(kv.Value.DocumentName, fileName, StringComparison.OrdinalIgnoreCase))
-                {
-                    target = kv.Key;
-                    break;
-                }
-            }
-            return target != null && Remove(target);
-        }
-
-        /// <summary>
-        /// 获取当前活动文档的状态实例，未注册时返回 null。
-        /// </summary>
-        public static DocumentState? Current
-        {
-            get
-            {
-                var doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument;
-                return doc != null && _instances.TryGetValue(doc, out var state) ? state : null;
-            }
-        }
-    }
-
     public static class Core
     {
         // 文件路径 -> 索引
@@ -593,50 +416,57 @@ namespace GeneralFilterForACAD.src
         }
     }
     public class Command
+    {
+        /// <summary>缓存的预选集，由 EventManager(CommandWillStart) 捕获</summary>
+        private static ObjectId[]? _cachedSelection;
+
+        /// <summary>本插件注册的命令名集合（反射扫描 [CommandMethod]）</summary>
+        private static HashSet<string>? _commandNames;
+        private static HashSet<string> CommandNames
         {
+            get
+            {
+                if (_commandNames is null)
+                {
+                    _commandNames = new HashSet<string>(
+                        typeof(Command).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                            .SelectMany(m => m.GetCustomAttributes(typeof(CommandMethodAttribute), false)
+                                .Cast<CommandMethodAttribute>())
+                            .Select(attr => attr.GlobalName ?? attr.GroupName)
+                            .Where(name => !string.IsNullOrEmpty(name)),
+                        StringComparer.OrdinalIgnoreCase);
+                }
+                return _commandNames;
+            }
+        }
 
         static Command()
         {
-            // 订阅文档切换事件，切换时通过 Multiton 注册表确保每个文档只订阅一次
-            // 不直接用 Application.CommandWillStart 是因为它在旧版 AutoCAD 上不存在（2015之前）
-            Acap.DocumentManager.DocumentActivated += OnDocumentActivated;
-            // 订阅文档销毁事件，清理对应实例
-            Acap.DocumentManager.DocumentDestroyed += OnDocumentDestroyed;
-            // 初始注册当前活动文档（如果有的话）
-            if (Acap.DocumentManager.MdiActiveDocument != null)
-            {
-                var state = DocumentStateManager.GetOrCreate(Acap.DocumentManager.MdiActiveDocument);
-                state.IsSubscribed = true;
-            }
-        }
-
-        private static void OnDocumentActivated(object sender, DocumentCollectionEventArgs e)
-        {
-            try
-            {
-                if (e.Document != null)
-                {
-                    // 通过 Multiton 获取文档对应实例，若尚未订阅则挂载监听
-                    var state = DocumentStateManager.GetOrCreate(e.Document);
-                    if (!state.IsSubscribed)
-                    {
-                        state.IsSubscribed = true;
-                    }
-                }
-                // 切换文档时清空当前文档缓存
-                DocumentStateManager.Current?.ClearCache();
-            }
-            catch { }
+            // 事件注册移至 Init.Initialize() 中通过 EventManager 完成
+            // 确保在 AcadEventManager 的 IExtensionApplication 初始化之后才调用
         }
 
         /// <summary>
-        /// 文档销毁时从 Multiton 注册表移除对应实例，自动取消订阅。
+        /// CommandWillStart 事件处理器：在本插件命令启动时捕获当前预选集。
+        /// 由 AcadEventManager 的 Rx 流统一调度，无需自实现事件订阅。
         /// </summary>
-        private static void OnDocumentDestroyed(object sender, DocumentDestroyedEventArgs e)
+        internal static void OnCommandWillStart(object sender, CommandEventArgs e)
         {
             try
             {
-                DocumentStateManager.RemoveByFileName(e.FileName);
+                if (CommandNames.Contains(e.GlobalCommandName))
+                {
+                    using DBTrans trans = new();
+                    var implied = trans.Editor.SelectImplied();
+                    if (implied.Status == PromptStatus.OK && implied.Value != null)
+                    {
+                        _cachedSelection = implied.Value.GetObjectIds();
+                    }
+                    else
+                    {
+                        _cachedSelection = new ObjectId[0];
+                    }
+                }
             }
             catch { }
         }
@@ -659,11 +489,10 @@ namespace GeneralFilterForACAD.src
             }
 
             // 2. 使用命令链缓存（事件捕获的预选集）
-            var cached = DocumentStateManager.Current?.CachedSelection;
-            if (cached is { Length: > 0 })
+            if (_cachedSelection is { Length: > 0 })
             {
                 // 还原缓存到编辑器，让后续 SetImpliedSelection 可感知
-                trans.Editor.SetImpliedSelection(cached);
+                trans.Editor.SetImpliedSelection(_cachedSelection);
                 // 此时再用 SelectImplied 读取一遍
                 implied = trans.Editor.SelectImplied();
                 trans.Editor.SetImpliedSelection(new ObjectId[0]);
@@ -690,7 +519,7 @@ namespace GeneralFilterForACAD.src
 
         public void Process()
         {
-            // 事件注册已移至静态构造函数中完成，此处保留空方法以保持 Init 调用兼容
+            // 事件注册已移至静态构造函数中通过 EventManager 完成
         }
 
         /// <summary>
@@ -728,7 +557,7 @@ namespace GeneralFilterForACAD.src
             trans.Editor.SelectImplied();
 
             // 清除命令链缓存，避免影响下一个命令
-            DocumentStateManager.Current?.ClearCache();
+            _cachedSelection = null;
         }
 
         [CommandMethod("EF")]

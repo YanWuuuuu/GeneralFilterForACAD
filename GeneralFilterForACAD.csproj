@@ -59,5 +59,9 @@
 		<Reference Include="System.Web.Extensions" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<ProjectReference Include="src\AcadEventManager\AcadEventManager.csproj" />
+	</ItemGroup>
+
 </Project>
 

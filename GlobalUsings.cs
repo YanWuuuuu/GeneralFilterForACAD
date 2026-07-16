@@ -56,3 +56,5 @@ global using Color = Autodesk.AutoCAD.Colors.Color;
 global using IFoxCAD.Basal;
 global using IFoxCAD.Cad;
 global using IFoxCAD.Com;
+
+global using AcadEventManager;
