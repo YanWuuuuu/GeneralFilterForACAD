@@ -57,4 +57,6 @@ global using IFoxCAD.Basal;
 global using IFoxCAD.Cad;
 global using IFoxCAD.Com;
 
+#if NET48
 global using AcadEventManager;
+#endif

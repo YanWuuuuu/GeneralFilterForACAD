@@ -11,12 +11,14 @@ namespace GeneralFilterForACAD.src
         {
             var cmd = new Command();
             cmd.Process();
+#if NET48
             // 向 AcadEventManager 注册事件（CommandWillStart 等）
             // 务必在 AcadEventManager 的 IExtensionApplication 初始化之后调用
             EventManager.RegisterEvent(
                 typeof(Command).Namespace!,
                 AutoCADEvent.CommandWillStart,
                 (CommandEventHandler)Command.OnCommandWillStart);
+#endif
             Env.Print("loading...");
             // 如果需要将程序的目录加入信任路径，将下行代码取消注释
             // AppendSupportPath(CurrentDirectory.FullName);
@@ -24,8 +26,10 @@ namespace GeneralFilterForACAD.src
 
         public override void Terminate()
         {
+#if NET48
             // 通过 EventManager 注销本插件注册的所有事件
             EventManager.UnregisterAll(typeof(Command).Namespace!);
+#endif
         }
     }
 }

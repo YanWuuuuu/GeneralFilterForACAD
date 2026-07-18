@@ -1,7 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net35;net40;net45</TargetFrameworks>
+		<TargetFrameworks>net35;net40;net45;net48</TargetFrameworks>
 		<Nullable>enable</Nullable>
 		<EnableNETAnalyzers>true</EnableNETAnalyzers>
 		<UseWPF>true</UseWPF>
@@ -53,13 +53,21 @@
 	<PropertyGroup Condition="'$(TargetFramework)' == 'NET45'">
 		<DefineConstants>$(Configuration);acad;ac2015</DefineConstants>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(TargetFramework)' == 'NET48'">
+		<DefineConstants>$(Configuration);acad;ac2021</DefineConstants>
+	</PropertyGroup>
 	
 	<ItemGroup>
 		<Reference Include="System.Web" />
 		<Reference Include="System.Web.Extensions" />
 	</ItemGroup>
 
+	<!-- 排除子模块源码，避免被主项目 SDK 自动递归编译 -->
 	<ItemGroup>
+		<Compile Remove="src\AcadEventManager\**\*.cs" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' == 'NET48'">
 		<ProjectReference Include="src\AcadEventManager\AcadEventManager.csproj" />
 	</ItemGroup>
 

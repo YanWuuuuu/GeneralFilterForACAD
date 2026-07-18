@@ -1,6 +1,6 @@
 ﻿using Autodesk.AutoCAD.DatabaseServices;
 
-[assembly: CommandClass(typeof(Command))]
+[assembly: CommandClass(typeof(GeneralFilterForACAD.src.Command))]
 
 namespace GeneralFilterForACAD.src
 {
