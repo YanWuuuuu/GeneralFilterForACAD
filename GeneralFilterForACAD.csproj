@@ -71,5 +71,34 @@
 		<ProjectReference Include="src\AcadEventManager\AcadEventManager.csproj" />
 	</ItemGroup>
 
+	<!--
+		CopyToBundle：每次编译后将插件打包成 AutoCAD Application Bundle 格式
+		（与 UIforAcad 的 PieMenu.bundle 同一方案）。生成的
+		GeneralFilterForACAD.bundle/ 直接复制到 AutoCAD 的 ApplicationPlugins
+		目录即可实现开机自动加载（无需 NETLOAD / 启动组）。
+		注意：本项目多目标框架，该目标会针对每个 TFM 各执行一次，
+		因此会自动生成 Contents/net35、net40、net45、net48 四个子目录。
+	-->
+	<Target Name="CopyToBundle" AfterTargets="Build">
+		<PropertyGroup>
+			<BundleDir>$(ProjectDir)GeneralFilterForACAD.bundle</BundleDir>
+			<BundleTargetDir>$(BundleDir)\Contents\$(TargetFramework)</BundleTargetDir>
+		</PropertyGroup>
+		<MakeDir Directories="$(BundleTargetDir)" />
+		<!-- PackageContents.xml 是受控的清单源文件，始终复制进 bundle，避免部署后清单过期 -->
+		<Copy SourceFiles="$(ProjectDir)PackageContents.xml" DestinationFolder="$(BundleDir)" SkipUnchangedFiles="true" />
+		<!-- 主程序集 -->
+		<Copy SourceFiles="$(TargetDir)$(TargetName)$(TargetExt)" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+		<!-- net48 依赖：AcadEventManager 及其 System.Reactive 运行时 -->
+		<Copy SourceFiles="$(TargetDir)AcadEventManager.dll" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)AcadEventManager.dll')" />
+		<Copy SourceFiles="$(TargetDir)AcadEventManager.pdb" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)AcadEventManager.pdb')" />
+		<Copy SourceFiles="$(TargetDir)System.Reactive.dll" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)System.Reactive.dll')" />
+		<!-- System.Reactive 的 .NET Framework 依赖，缺失时 AutoCAD 会发现 bundle 但无法加载程序集 -->
+		<Copy SourceFiles="$(TargetDir)System.Threading.Tasks.Extensions.dll" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)System.Threading.Tasks.Extensions.dll')" />
+		<Copy SourceFiles="$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" DestinationFolder="$(BundleTargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll')" />
+		<Message Text="[GeneralFilterForACAD] 已打包 $(TargetFramework) -> $(BundleDir)" Importance="high" />
+	</Target>
+
 </Project>
 

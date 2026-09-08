@@ -1,5 +1,9 @@
 ﻿using Application = Autodesk.AutoCAD.ApplicationServices.Application;
 
+// 程序集入口注册：AutoCAD 在加载（NETLOAD / 启动组 / Application Bundle）时
+// 会自动实例化 Init 并调用 Initialize()/Terminate()，无需手动干预。
+[assembly: ExtensionApplication(typeof(GeneralFilterForACAD.src.Init))]
+
 namespace GeneralFilterForACAD.src
 {
     /// <summary>

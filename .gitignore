@@ -361,3 +361,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# AutoCAD Application Bundle（由 CopyToBundle 目标在编译时自动生成，不入库）
+GeneralFilterForACAD.bundle/
+# 打包产物（build-installer.ps1 输出）
+dist/
